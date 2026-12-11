@@ -11,6 +11,9 @@ What it changes (details in client/README.md):
   * server settings locked      libs/hbb_common/src/config.rs (built-in hide-* options)
   * API fallback off rustdesk   src/common.rs
   * Android application ID      flutter/android/app/build.gradle
+  * upstream name and links      "Powered by", About/privacy links, titles,
+                                Android notifications, public-server hint
+  * MSI installer               printer off unless ticked; banner via overlay
   * icons + splash              copied from client/branding/overlay/
 
 Every edit must match exactly once. If upstream RustDesk changed a line, the
@@ -42,6 +45,9 @@ DEFAULTS = {
     "description": "SupportBridge Remote Support",
     "splash_color": "#14213D",
 }
+
+WEBSITE = "https://techslideits.com"
+DOWNLOAD_PAGE = "https://get.techslideits.com"
 
 
 class RebrandError(Exception):
@@ -133,6 +139,7 @@ def rebrand(src, key, host, app_name, android_id, company, description, splash_c
              '        ("hide-network-settings".to_owned(), "Y".to_owned()),\n'
              '        ("hide-proxy-settings".to_owned(), "Y".to_owned()),\n'
              '        ("hide-websocket-settings".to_owned(), "Y".to_owned()),\n'
+             '        ("hide-powered-by-me".to_owned(), "Y".to_owned()),\n'
              "    ]));")
 
     # Without a custom server option RustDesk falls back to admin.rustdesk.com
@@ -182,6 +189,8 @@ def rebrand(src, key, host, app_name, android_id, company, description, splash_c
         write(src, rel, splash)
         print(f"  wrote {rel}")
 
+    remove_upstream_branding(src, app_name)
+
     print("Icons:")
     n = 0
     for root, _dirs, files in os.walk(OVERLAY):
@@ -198,6 +207,74 @@ def rebrand(src, key, host, app_name, android_id, company, description, splash_c
     with open(os.path.join(src, MARKER), "w", encoding="utf-8") as f:
         f.write(f"{app_name} {host} {android_id} rustdesk-{version}\n")
     print(f"\nDone: {app_name} -> {host} ({android_id}), RustDesk {version}.")
+
+
+def remove_upstream_branding(src, app_name):
+    """Visible RustDesk names and links that translate() does not already swap."""
+    print("Upstream name and links:")
+    # The built-in server is our own, so never treat it as RustDesk's public one:
+    # this hides "For faster connection, please set up your own server" and lifts
+    # the public-server limits on FPS and quality.
+    sub_once(src, "src/common.rs",
+             'pub fn using_public_server() -> bool {\n'
+             '    crate::get_custom_rendezvous_server(get_option("custom-rendezvous-server")).is_empty()\n}',
+             'pub fn using_public_server() -> bool {\n'
+             '    // SupportBridge: the built-in rendezvous server is TechSlide\'s own.\n'
+             '    false\n}')
+    lib = "flutter/lib/"
+    sub_once(src, lib + "common.dart", "launchUrl(Uri.parse('https://rustdesk.com'));",
+             f"launchUrl(Uri.parse('{WEBSITE}'));")
+    sub_once(src, lib + "desktop/pages/connection_page.dart", 'const url = "https://rustdesk.com/pricing";',
+             f'const url = "{WEBSITE}";')
+    sub_once(src, lib + "desktop/pages/desktop_home_page.dart", "Uri.parse('https://rustdesk.com/download')",
+             f"Uri.parse('{DOWNLOAD_PAGE}')")
+    sub_once(src, lib + "mobile/pages/connection_page.dart", "'https://rustdesk.com/download'",
+             f"'{DOWNLOAD_PAGE}'")
+    sub_all(src, lib + "desktop/pages/install_page.dart", "https://rustdesk.com/privacy.html", WEBSITE, 2)
+    sub_once(src, lib + "desktop/pages/desktop_setting_page.dart", "'https://rustdesk.com/privacy.html'",
+             f"'{WEBSITE}'")
+    sub_once(src, lib + "desktop/pages/desktop_setting_page.dart", "launchUrlString('https://rustdesk.com');",
+             f"launchUrlString('{WEBSITE}');")
+    settings = lib + "mobile/pages/settings_page.dart"
+    sub_once(src, settings, "'https://rustdesk.com/privacy.html'", f"'{WEBSITE}'")
+    sub_all(src, settings, "'https://rustdesk.com/'", f"'{WEBSITE}'", 2)
+    sub_all(src, settings, "Text('rustdesk.com'", "Text('" + WEBSITE.split("//")[1] + "'", 2)
+    sub_once(src, lib + "desktop/widgets/tabbar_widget.dart", '"RustDesk",', f'"{app_name}",')
+    left = []
+    for root, _dirs, files in os.walk(os.path.join(src, lib)):
+        for name in files:
+            if name.endswith(".dart"):
+                for i, line in enumerate(read(src, os.path.relpath(os.path.join(root, name), src)).splitlines(), 1):
+                    if line.lstrip().startswith("//"):
+                        continue
+                    if re.search(r"https://rustdesk\.com(?!/docs/)|'rustdesk\.com'", line):
+                        left.append(f"{os.path.relpath(os.path.join(root, name), src)}:{i}")
+    if left:
+        raise RebrandError("rustdesk.com links left in the app: " + ", ".join(left))
+
+    kt = "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/"
+    sub_once(src, kt + "BootReceiver.kt", '"RustDesk is Open"', f'"{app_name} is open"')
+    sub_once(src, kt + "MainService.kt", 'const val DEFAULT_NOTIFY_TITLE = "RustDesk"',
+             f'const val DEFAULT_NOTIFY_TITLE = "{app_name}"')
+    sub_once(src, kt + "MainService.kt", 'val channelName = "RustDesk Service"',
+             f'val channelName = "{app_name} Service"')
+    sub_once(src, kt + "MainService.kt", 'description = "RustDesk Service Channel"',
+             f'description = "{app_name} Service Channel"')
+
+    sub_once(src, "src/platform/windows.rs", 'let caption = "RustDesk Output"', f'let caption = "{app_name} Output"')
+    sub_once(src, "src/whiteboard/windows.rs", '.with_title("RustDesk whiteboard")',
+             f'.with_title("{app_name} whiteboard")')
+    sub_once(src, "src/auth_2fa.rs", 'const ISSUER: &str = "RustDesk";', f'const ISSUER: &str = "{rust_str(app_name)}";')
+
+    print("MSI installer:")
+    # Printer: only when the box is ticked (or INSTALLPRINTER=1 on the command
+    # line); a choice saved by an earlier install no longer pre-ticks it.
+    wxs = "res/msi/Package/Fragments/ShortcutProperties.wxs"
+    sub_once(src, wxs,
+             r'\t\t<SetProperty Action="SetPrinterValueEnabled" Id="PRINTER" Value="1" After="SetPrinterInstallDefault"[^\n]*\n',
+             '\t\t<SetProperty Action="SetPrinterValueEnabled" Id="PRINTER" Value="1" After="SetPrinterInstallDefault" '
+             'Sequence="first" Condition="SavedPrinterCmdLineValue AND (INSTALLPRINTER = 1 OR INSTALLPRINTER = &quot;Y&quot; '
+             'OR INSTALLPRINTER = &quot;y&quot;)" />\n', literal=False)
 
 
 def main():

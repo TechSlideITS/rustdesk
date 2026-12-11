@@ -1,0 +1,6 @@
+# Keep SupportBridge branding images (RustDesk's root .gitignore ignores them).
+!*.png
+!*.svg
+!*.jpg
+!*.bmp
+!*.ico
