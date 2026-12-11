@@ -13,7 +13,7 @@
   Installs what GitHub's own windows-2022 image provides for the RustDesk build:
   Git (incl. bash + coreutils), Python 3 (+ python3 alias), PowerShell 7,
   Visual Studio 2022 Build Tools (C++ desktop, VS 2019 v142 toolset, ATL,
-  Windows SDK), 7-Zip, .NET 8 SDK, NuGet, rustup. LLVM, Flutter, vcpkg and the Rust toolchain itself are
+  Windows SDK), 7-Zip, jq, .NET 8 SDK, NuGet, rustup. LLVM, Flutter, vcpkg and the Rust toolchain itself are
   installed by the workflow. Safe to re-run; a reboot is needed once after the
   Visual Studio install.
 #>
@@ -109,6 +109,13 @@ if (-not (Test-Path "C:\Program Files\7-Zip\7z.exe")) {
   Start-Process msiexec -Wait -ArgumentList "/i `"$msi`" /qn"
 }
 Add-MachinePath "C:\Program Files\7-Zip"
+
+Write-Host "   jq (the Flutter install step reads release JSON with jq)"
+New-Item -ItemType Directory -Force -Path "C:\tools\bin" | Out-Null
+if (-not (Test-Path "C:\tools\bin\jq.exe")) {
+  Invoke-WebRequest -UseBasicParsing "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe" -OutFile "C:\tools\bin\jq.exe"
+}
+Add-MachinePath "C:\tools\bin"
 
 Write-Host "== 6/9 .NET 8 SDK + NuGet (MSI build)"
 if (-not (Test-Path "C:\Program Files\dotnet\dotnet.exe")) {
