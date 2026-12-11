@@ -266,6 +266,35 @@ def remove_upstream_branding(src, app_name):
              f'.with_title("{app_name} whiteboard")')
     sub_once(src, "src/auth_2fa.rs", 'const ISSUER: &str = "RustDesk";', f'const ISSUER: &str = "{rust_str(app_name)}";')
 
+    # Desktop viewer: a phone session opens in a phone-shaped window (the
+    # toolbar's "Adjust Window" applied once on the first frame) instead of a
+    # wide window with a narrow phone picture in the middle. Zoom still works.
+    rp = lib + "desktop/pages/remote_page.dart"
+    sub_once(src, rp,
+             "      _ffi.canvasModel.activateLocalCursor();\n",
+             "      _ffi.canvasModel.activateLocalCursor();\n"
+             "      if (_ffi.ffiModel.pi.platform == kPeerPlatformAndroid) {\n"
+             "        _sbFitPhoneWindow();\n"
+             "      }\n")
+    sub_once(src, rp, "  void _initStates(String id) {\n",
+             "  // SupportBridge: size the window to the phone's portrait shape.\n"
+             "  Future<void> _sbFitPhoneWindow() async {\n"
+             "    await Future.delayed(const Duration(milliseconds: 800));\n"
+             "    if (!mounted || RemoteCountState.find().value != 1) return;\n"
+             "    final wc = WindowController.fromWindowId(stateGlobal.windowId);\n"
+             "    try {\n"
+             "      if (await wc.isMaximized()) {\n"
+             "        await wc.unmaximize();\n"
+             "        stateGlobal.setMaximized(false);\n"
+             "        await Future.delayed(const Duration(milliseconds: 300));\n"
+             "      }\n"
+             "    } catch (_) {}\n"
+             "    if (!mounted) return;\n"
+             "    await ScreenAdjustor(id: widget.id, ffi: _ffi, cbExitFullscreen: () {})\n"
+             "        .doAdjustWindow();\n"
+             "  }\n\n"
+             "  void _initStates(String id) {\n")
+
     print("MSI installer:")
     # Printer: only when the box is ticked (or INSTALLPRINTER=1 on the command
     # line); a choice saved by an earlier install no longer pre-ticks it.
