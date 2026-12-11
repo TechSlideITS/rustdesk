@@ -27,7 +27,7 @@ jobs:
           # regenerated (see "Install flutter rust bridge deps").
           - {
               target: x86_64-unknown-linux-gnu,
-              os: ubuntu-22.04,
+              os: supportbridge-linux,
               extra-build-args: "",
               flutter-version: "3.22.3",
               artifact-name: "bridge-artifact",
@@ -37,7 +37,7 @@ jobs:
           # apply_flutter_3.44_source_patches.sh before changing flutter-version).
           - {
               target: x86_64-unknown-linux-gnu,
-              os: ubuntu-22.04,
+              os: supportbridge-linux,
               extra-build-args: "",
               flutter-version: "3.44.9",
               artifact-name: "bridge-artifact-flutter-3.44",

@@ -1,0 +1,25 @@
+name: SupportBridge release
+
+# Actions tab -> "SupportBridge release" -> Run workflow.
+# Builds the Windows x64 installer + portable exe and the Android APKs,
+# then publishes them as a GitHub release (marked pre-release) under the tag.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create, e.g. sb-1.5.5-1"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/supportbridge-build.yml
+    secrets: inherit
+    with:
+      upload-artifact: true
+      upload-tag: ${{ inputs.tag }}
+      publish-update-metadata: false
