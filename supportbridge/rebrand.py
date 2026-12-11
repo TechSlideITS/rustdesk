@@ -14,6 +14,7 @@ What it changes (details in client/README.md):
   * upstream name and links      "Powered by", About/privacy links, titles,
                                 Android notifications, public-server hint
   * MSI installer               printer off unless ticked; banner via overlay
+  * Android phone setup page    first-run permission wizard (overlay Dart file)
   * icons + splash              copied from client/branding/overlay/
 
 Every edit must match exactly once. If upstream RustDesk changed a line, the
@@ -191,7 +192,7 @@ def rebrand(src, key, host, app_name, android_id, company, description, splash_c
 
     remove_upstream_branding(src, app_name)
 
-    print("Icons:")
+    print("Icons and overlay files:")
     n = 0
     for root, _dirs, files in os.walk(OVERLAY):
         for name in files:
@@ -203,7 +204,7 @@ def rebrand(src, key, host, app_name, android_id, company, description, splash_c
             n += 1
     if n == 0:
         raise RebrandError(f"no icon files in {OVERLAY}; run branding/generate-icons.sh")
-    print(f"  copied {n} icon files")
+    print(f"  copied {n} overlay files")
     with open(os.path.join(src, MARKER), "w", encoding="utf-8") as f:
         f.write(f"{app_name} {host} {android_id} rustdesk-{version}\n")
     print(f"\nDone: {app_name} -> {host} ({android_id}), RustDesk {version}.")
@@ -294,6 +295,32 @@ def remove_upstream_branding(src, app_name):
              "        .doAdjustWindow();\n"
              "  }\n\n"
              "  void _initStates(String id) {\n")
+
+    # Phone setup page (overlay file flutter/lib/mobile/pages/sb_setup_page.dart):
+    # open it on first start and offer it on the "Share screen" tab. The app
+    # also opens on that tab, since customers mostly use the phone to share.
+    home = "flutter/lib/mobile/pages/home_page.dart"
+    sub_once(src, home, "import 'connection_page.dart';\n",
+             "import 'connection_page.dart';\nimport 'sb_setup_page.dart';\n")
+    sub_once(src, home,
+             "  void initState() {\n    super.initState();\n    initPages();\n  }\n",
+             "  void initState() {\n    super.initState();\n    initPages();\n"
+             "    // SupportBridge: start on \"Share screen\" and run phone setup once.\n"
+             "    if (isAndroid && !bind.isOutgoingOnly() && _chatPageTabIndex >= 0) {\n"
+             "      _selectedIndex = _chatPageTabIndex + 1;\n"
+             "    }\n"
+             "    WidgetsBinding.instance.addPostFrameCallback((_) {\n"
+             "      if (mounted) sbMaybeShowSetup(context);\n"
+             "    });\n  }\n")
+    server = "flutter/lib/mobile/pages/server_page.dart"
+    sub_once(src, server, "import 'home_page.dart';\n",
+             "import 'home_page.dart';\nimport 'sb_setup_page.dart';\n")
+    sub_once(src, server,
+             "                        const ConnectionManager(),\n"
+             "                        const PermissionChecker(),\n",
+             "                        const ConnectionManager(),\n"
+             "                        const SbSetupCard(),\n"
+             "                        const PermissionChecker(),\n")
 
     print("MSI installer:")
     # Printer: only when the box is ticked (or INSTALLPRINTER=1 on the command
