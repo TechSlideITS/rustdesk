@@ -12,8 +12,8 @@
 
   Installs what GitHub's own windows-2022 image provides for the RustDesk build:
   Git (incl. bash + coreutils), Python 3 (+ python3 alias), PowerShell 7,
-  Visual Studio 2022 Build Tools (C++ desktop, ATL, Windows SDK), .NET 8 SDK,
-  NuGet, rustup. LLVM, Flutter, vcpkg and the Rust toolchain itself are
+  Visual Studio 2022 Build Tools (C++ desktop, VS 2019 v142 toolset, ATL,
+  Windows SDK), 7-Zip, .NET 8 SDK, NuGet, rustup. LLVM, Flutter, vcpkg and the Rust toolchain itself are
   installed by the workflow. Safe to re-run; a reboot is needed once after the
   Visual Studio install.
 #>
@@ -77,19 +77,38 @@ Add-MachinePath "C:\Program Files\PowerShell\7"
 
 Write-Host "== 5/9 Visual Studio 2022 Build Tools (C++ desktop, ATL, Windows 11 SDK) - takes 15-30 min"
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-$haveVc = (Test-Path $vswhere) -and (& $vswhere -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
-if (-not $haveVc) {
+# v142 (VS 2019 toolset) is needed by RustDeskTempTopMostWindow's project.
+$vsComponents = @(
+  'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+  'Microsoft.VisualStudio.ComponentGroup.VC.Tools.142.x86.x64',
+  'Microsoft.VisualStudio.Component.VC.ATL',
+  'Microsoft.VisualStudio.Component.VC.CMake.Project',
+  'Microsoft.VisualStudio.Component.Windows11SDK.22621',
+  'Microsoft.Net.Component.4.8.SDK')
+$addArgs = $vsComponents | ForEach-Object { '--add', $_ }
+$btPath = if (Test-Path $vswhere) { & $vswhere -products Microsoft.VisualStudio.Product.BuildTools -property installationPath | Select-Object -First 1 }
+if ($btPath) {
+  # Build Tools already installed: make sure the components above are present.
+  $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+  $p = Start-Process $installer -Wait -PassThru -ArgumentList (@('modify', '--installPath', "`"$btPath`"", '--quiet', '--norestart') + $addArgs)
+} else {
   $exe = Get-File "https://aka.ms/vs/17/release/vs_buildtools.exe" "vs_buildtools.exe"
-  $p = Start-Process $exe -Wait -PassThru -ArgumentList @(
+  $p = Start-Process $exe -Wait -PassThru -ArgumentList (@(
     '--quiet', '--wait', '--norestart', '--nocache',
-    '--add', 'Microsoft.VisualStudio.Workload.VCTools', '--includeRecommended',
-    '--add', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
-    '--add', 'Microsoft.VisualStudio.Component.VC.ATL',
-    '--add', 'Microsoft.VisualStudio.Component.VC.CMake.Project',
-    '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.22621',
-    '--add', 'Microsoft.Net.Component.4.8.SDK')
-  if ($p.ExitCode -notin 0, 3010) { throw "Visual Studio Build Tools install failed (exit $($p.ExitCode))" }
+    '--add', 'Microsoft.VisualStudio.Workload.VCTools', '--includeRecommended') + $addArgs)
 }
+if ($p.ExitCode -notin 0, 3010) { throw "Visual Studio Build Tools install failed (exit $($p.ExitCode))" }
+$vcRoot = if ($btPath) { $btPath } else { & $vswhere -products * -property installationPath | Select-Object -First 1 }
+if (-not (Test-Path "$vcRoot\MSBuild\Microsoft\VC\v160\Platforms\x64\PlatformToolsets\v142")) {
+  throw "VS 2019 (v142) build tools are missing after the install; add 'MSVC v142' in the Visual Studio Installer."
+}
+
+Write-Host "   7-Zip (LLVM install step unpacks with 7z)"
+if (-not (Test-Path "C:\Program Files\7-Zip\7z.exe")) {
+  $msi = Get-File "https://www.7-zip.org/a/7z2408-x64.msi" "7z-x64.msi"
+  Start-Process msiexec -Wait -ArgumentList "/i `"$msi`" /qn"
+}
+Add-MachinePath "C:\Program Files\7-Zip"
 
 Write-Host "== 6/9 .NET 8 SDK + NuGet (MSI build)"
 if (-not (Test-Path "C:\Program Files\dotnet\dotnet.exe")) {
@@ -132,11 +151,21 @@ if (-not (Test-Path "$RunnerDir\config.cmd")) {
 ) | Set-Content -Encoding ascii "$RunnerDir\.env"
 Push-Location $RunnerDir
 if (-not (Test-Path "$RunnerDir\.runner")) {
+  # Register first, then create the service ourselves: config.cmd --runasservice
+  # throws PlatformNotSupportedException on some Windows builds.
   & .\config.cmd --unattended --replace --url $RepoUrl --token $Token `
-    --name "$env:COMPUTERNAME-sb-win" --labels $Label --work _work `
-    --runasservice --windowslogonaccount "NT AUTHORITY\SYSTEM"
+    --name "$env:COMPUTERNAME-sb-win" --labels $Label --work _work
   if ($LASTEXITCODE -ne 0) { throw "runner registration failed" }
 }
+$owner, $repo = ($RepoUrl.TrimEnd('/') -split '/')[-2, -1]
+$svcName = "actions.runner.$owner-$repo.$env:COMPUTERNAME-sb-win"
+if (-not (Get-Service $svcName -ErrorAction SilentlyContinue)) {
+  New-Service -Name $svcName -DisplayName "GitHub Actions Runner ($owner-$repo.$env:COMPUTERNAME-sb-win)" `
+    -BinaryPathName "`"$RunnerDir\bin\RunnerService.exe`"" -StartupType Automatic | Out-Null
+  sc.exe config $svcName start= delayed-auto | Out-Null
+  sc.exe failure $svcName reset= 86400 actions= restart/60000/restart/60000/restart/60000 | Out-Null
+}
+Start-Service $svcName
 Pop-Location
 
 Write-Host ""
