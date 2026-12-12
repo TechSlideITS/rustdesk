@@ -50,6 +50,9 @@ DEFAULTS = {
 
 WEBSITE = "https://techslideits.com"
 DOWNLOAD_PAGE = "https://get.techslideits.com"
+PRIVACY_PAGE = DOWNLOAD_PAGE + "/privacy.html"
+SOURCE_REPO = "github.com/TechSlideITS/rustdesk"
+COMPANY_LEGAL = "TechSlide IT Solutions"
 
 
 class RebrandError(Exception):
@@ -241,16 +244,40 @@ def remove_upstream_branding(src, app_name):
              f"Uri.parse('{DOWNLOAD_PAGE}')")
     sub_once(src, lib + "mobile/pages/connection_page.dart", "'https://rustdesk.com/download'",
              f"'{DOWNLOAD_PAGE}'")
-    sub_all(src, lib + "desktop/pages/install_page.dart", "https://rustdesk.com/privacy.html", WEBSITE, 2)
+    sub_all(src, lib + "desktop/pages/install_page.dart", "https://rustdesk.com/privacy.html", PRIVACY_PAGE, 2)
     sub_once(src, lib + "desktop/pages/desktop_setting_page.dart", "'https://rustdesk.com/privacy.html'",
-             f"'{WEBSITE}'")
+             f"'{PRIVACY_PAGE}'")
     sub_once(src, lib + "desktop/pages/desktop_setting_page.dart", "launchUrlString('https://rustdesk.com');",
              f"launchUrlString('{WEBSITE}');")
     settings = lib + "mobile/pages/settings_page.dart"
-    sub_once(src, settings, "'https://rustdesk.com/privacy.html'", f"'{WEBSITE}'")
+    sub_once(src, settings, "'https://rustdesk.com/privacy.html'", f"'{PRIVACY_PAGE}'")
     sub_all(src, settings, "'https://rustdesk.com/'", f"'{WEBSITE}'", 2)
     sub_all(src, settings, "Text('rustdesk.com'", "Text('" + WEBSITE.split("//")[1] + "'", 2)
     sub_once(src, lib + "desktop/widgets/tabbar_widget.dart", '"RustDesk",', f'"{app_name}",')
+
+    # About box: our name first. The original copyright and the AGPL notice
+    # must stay (licence requirement), so RustDesk is credited underneath.
+    about = lib + "desktop/pages/desktop_setting_page.dart"
+    sub_once(src, about,
+             "'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\\n$license',",
+             "'Copyright © ${DateTime.now().toString().substring(0, 4)} " + COMPANY_LEGAL + ".\\n'\n"
+             "                            'Based on RustDesk, Copyright © Purslane Tech Pte. Ltd., "
+             "licensed under the GNU AGPL v3. Source code: " + SOURCE_REPO + "\\n$license',")
+    sub_once(src, about, "translate('Slogan_tip'),", "'Remote support from " + COMPANY_LEGAL + "',")
+    sub_once(src, about, "decoration: const BoxDecoration(color: Color(0xFF2c8cff)),",
+             "decoration: const BoxDecoration(color: Color(0xFF14213D)),")
+    sub_once(src, settings,
+             "                  )),\n            )),\n      ]),\n      actions: [],\n",
+             "                  )),\n            )),\n"
+             "        SizedBox(\n"
+             "          width: 260,\n"
+             "          child: Text(\n"
+             "              'Copyright © ${DateTime.now().year} " + COMPANY_LEGAL + ".\\n'\n"
+             "              'Based on RustDesk, Copyright © Purslane Tech Pte. Ltd., '\n"
+             "              'licensed under the GNU AGPL v3.\\nSource code: " + SOURCE_REPO + "',\n"
+             "              style: const TextStyle(fontSize: 12)),\n"
+             "        ),\n"
+             "      ]),\n      actions: [],\n")
     left = []
     for root, _dirs, files in os.walk(os.path.join(src, lib)):
         for name in files:
