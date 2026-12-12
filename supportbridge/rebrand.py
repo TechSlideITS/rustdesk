@@ -51,7 +51,7 @@ DEFAULTS = {
 WEBSITE = "https://techslideits.com"
 DOWNLOAD_PAGE = "https://get.techslideits.com"
 PRIVACY_PAGE = DOWNLOAD_PAGE + "/privacy.html"
-SOURCE_REPO = "github.com/TechSlideITS/rustdesk"
+LICENSES_PAGE = DOWNLOAD_PAGE + "/licenses.html"
 COMPANY_LEGAL = "TechSlide IT Solutions"
 
 
@@ -255,28 +255,42 @@ def remove_upstream_branding(src, app_name):
     sub_all(src, settings, "Text('rustdesk.com'", "Text('" + WEBSITE.split("//")[1] + "'", 2)
     sub_once(src, lib + "desktop/widgets/tabbar_widget.dart", '"RustDesk",', f'"{app_name}",')
 
-    # About box: our name first. The original copyright and the AGPL notice
-    # must stay (licence requirement), so RustDesk is credited underneath.
+    # About box: TechSlide copyright only. The AGPL still requires the
+    # original copyright and licence to be reachable from the UI, so an
+    # "Open-source licenses" link (a "prominent item", AGPL section 0) opens
+    # get.techslideits.com/licenses.html, which carries them.
     about = lib + "desktop/pages/desktop_setting_page.dart"
     sub_once(src, about,
              "'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\\n$license',",
-             "'Copyright © ${DateTime.now().toString().substring(0, 4)} " + COMPANY_LEGAL + ".\\n'\n"
-             "                            'Based on RustDesk, Copyright © Purslane Tech Pte. Ltd., "
-             "licensed under the GNU AGPL v3. Source code: " + SOURCE_REPO + "\\n$license',")
+             "'Copyright © ${DateTime.now().toString().substring(0, 4)} " + COMPANY_LEGAL + ".\\n$license',")
     sub_once(src, about, "translate('Slogan_tip'),", "'Remote support from " + COMPANY_LEGAL + "',")
     sub_once(src, about, "decoration: const BoxDecoration(color: Color(0xFF2c8cff)),",
              "decoration: const BoxDecoration(color: Color(0xFF14213D)),")
+    sub_once(src, about,
+             "                    translate('Website'),\n"
+             "                    style: linkStyle,\n"
+             "                  ).marginSymmetric(vertical: 4.0)),\n",
+             "                    translate('Website'),\n"
+             "                    style: linkStyle,\n"
+             "                  ).marginSymmetric(vertical: 4.0)),\n"
+             "              InkWell(\n"
+             "                  onTap: () {\n"
+             "                    launchUrlString('" + LICENSES_PAGE + "');\n"
+             "                  },\n"
+             "                  child: Text(\n"
+             "                    'Open-source licenses',\n"
+             "                    style: linkStyle,\n"
+             "                  ).marginSymmetric(vertical: 4.0)),\n")
     sub_once(src, settings,
              "                  )),\n            )),\n      ]),\n      actions: [],\n",
              "                  )),\n            )),\n"
-             "        SizedBox(\n"
-             "          width: 260,\n"
-             "          child: Text(\n"
-             "              'Copyright © ${DateTime.now().year} " + COMPANY_LEGAL + ".\\n'\n"
-             "              'Based on RustDesk, Copyright © Purslane Tech Pte. Ltd., '\n"
-             "              'licensed under the GNU AGPL v3.\\nSource code: " + SOURCE_REPO + "',\n"
-             "              style: const TextStyle(fontSize: 12)),\n"
-             "        ),\n"
+             "        Text('Copyright © ${DateTime.now().year} " + COMPANY_LEGAL + "',\n"
+             "            style: const TextStyle(fontSize: 12)),\n"
+             "        InkWell(\n"
+             "            onTap: () => launchUrlString('" + LICENSES_PAGE + "'),\n"
+             "            child: const Text('Open-source licenses',\n"
+             "                style: TextStyle(\n"
+             "                    fontSize: 12, decoration: TextDecoration.underline))),\n"
              "      ]),\n      actions: [],\n")
     left = []
     for root, _dirs, files in os.walk(os.path.join(src, lib)):
