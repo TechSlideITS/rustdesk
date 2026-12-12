@@ -9,6 +9,7 @@ What it changes (details in client/README.md):
   * server + key built in       libs/hbb_common/src/config.rs
   * app name                    libs/hbb_common/src/config.rs, Windows resources, Android
   * server settings locked      libs/hbb_common/src/config.rs (built-in hide-* options)
+  * account login hidden        libs/hbb_common/src/config.rs (disable-account)
   * API fallback off rustdesk   src/common.rs
   * Android application ID      flutter/android/app/build.gradle
   * upstream name and links      "Powered by", About/privacy links, titles,
@@ -141,6 +142,15 @@ def rebrand(src, key, host, app_name, android_id, company, description, splash_c
              '        ("hide-proxy-settings".to_owned(), "Y".to_owned()),\n'
              '        ("hide-websocket-settings".to_owned(), "Y".to_owned()),\n'
              '        ("hide-powered-by-me".to_owned(), "Y".to_owned()),\n'
+             "    ]));")
+
+    # Accounts need RustDesk Server Pro's web API, which our open-source server
+    # does not have, so Login could never work. "disable-account" hides the
+    # Login button, the Account settings tab and the address-book/group tabs.
+    sub_once(src, cfg,
+             "pub static ref HARD_SETTINGS: RwLock<HashMap<String, String>> = Default::default();",
+             "pub static ref HARD_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([\n"
+             '        ("disable-account".to_owned(), "Y".to_owned()),\n'
              "    ]));")
 
     # Without a custom server option RustDesk falls back to admin.rustdesk.com
