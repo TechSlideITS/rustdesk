@@ -281,17 +281,16 @@ def remove_upstream_branding(src, app_name):
              "                    'Open-source licenses',\n"
              "                    style: linkStyle,\n"
              "                  ).marginSymmetric(vertical: 4.0)),\n")
+    # Android: the About section is the list in Settings (showAbout() is
+    # never called), so add the licences link next to Privacy Statement.
     sub_once(src, settings,
-             "                  )),\n            )),\n      ]),\n      actions: [],\n",
-             "                  )),\n            )),\n"
-             "        Text('Copyright © ${DateTime.now().year} " + COMPANY_LEGAL + "',\n"
-             "            style: const TextStyle(fontSize: 12)),\n"
-             "        InkWell(\n"
-             "            onTap: () => launchUrlString('" + LICENSES_PAGE + "'),\n"
-             "            child: const Text('Open-source licenses',\n"
-             "                style: TextStyle(\n"
-             "                    fontSize: 12, decoration: TextDecoration.underline))),\n"
-             "      ]),\n      actions: [],\n")
+             "              leading: Icon(Icons.privacy_tip),\n            )\n          ],\n",
+             "              leading: Icon(Icons.privacy_tip),\n            ),\n"
+             "            SettingsTile(\n"
+             "              title: const Text('Open-source licenses'),\n"
+             "              onPressed: (context) => launchUrlString('" + LICENSES_PAGE + "'),\n"
+             "              leading: Icon(Icons.description_outlined),\n"
+             "            )\n          ],\n")
     left = []
     for root, _dirs, files in os.walk(os.path.join(src, lib)):
         for name in files:
